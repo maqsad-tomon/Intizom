@@ -97,3 +97,10 @@ input[type="date"] {
 }
 .splash-logo-anim { animation: splashPulse 2.2s ease-in-out infinite; }
 .splash-glow-ring { animation: logoSpin 14s linear infinite; }
+
+/* Speed Reading shriftlari */
+.reader-font-jakarta { font-family: "Plus Jakarta Sans", sans-serif; }
+.reader-font-inter { font-family: "Inter", sans-serif; }
+.reader-font-merriweather { font-family: "Merriweather", Georgia, serif; }
+.reader-font-lora { font-family: "Lora", Georgia, serif; }
+.reader-font-mono { font-family: "JetBrains Mono", monospace; }
