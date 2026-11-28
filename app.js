@@ -31,6 +31,14 @@ const { useState, useEffect, useRef, useMemo } = React;
       emerald: mk('emerald', 'Zumrad Yashil', true, 'app-emerald', 'bg-[#091a13]', 'border-emerald-900/40', 'text-emerald-50', 'text-emerald-300/70', 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold shadow-md shadow-emerald-500/20', 'text-emerald-400', 'accent-emerald-400', 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20', 'bg-[#0f261d]', 'bg-emerald-950', 'bg-[#06150f] border-emerald-900/50')
     };
 
+    const READER_FONTS = [
+      { id: 'reader-font-jakarta', label: 'Jakarta' },
+      { id: 'reader-font-inter', label: 'Inter' },
+      { id: 'reader-font-merriweather', label: 'Kitobiy' },
+      { id: 'reader-font-lora', label: 'Lora' },
+      { id: 'reader-font-mono', label: 'Mono' }
+    ];
+
     const BOOK_COLORS = [
       "from-[#4a1217] via-[#751d24] to-[#360b0f]",
       "from-[#0d3321] via-[#1a5336] to-[#082216]",
@@ -249,9 +257,16 @@ const { useState, useEffect, useRef, useMemo } = React;
       const [uploadProgress, setUploadProgress] = useState(null);
       const [speedWPM, setSpeedWPM] = useState(300);
       const [fontSize, setFontSize] = useState(36);
+      const [readerFont, setReaderFont] = useState(() => {
+        try { return localStorage.getItem('intizom_reader_font') || 'reader-font-jakarta'; } catch (e) { return 'reader-font-jakarta'; }
+      });
+      const changeReaderFont = (fontClass) => {
+        setReaderFont(fontClass);
+        try { localStorage.setItem('intizom_reader_font', fontClass); } catch (e) {}
+      };
       const [chunkSize, setChunkSize] = useState(1);
       const [showFocus, setShowFocus] = useState(() => { try { return localStorage.getItem('intizom_focus') !== '0'; } catch (e) { return true; } });
-            const toggleFocus = () => setShowFocus(v => { const n = !v; try { localStorage.setItem('intizom_focus', n ? '1' : '0'); } catch (e) {} return n; });
+      const toggleFocus = () => setShowFocus(v => { const n = !v; try { localStorage.setItem('intizom_focus', n ? '1' : '0'); } catch (e) {} return n; });
       
       const [bookProgressMap, setBookProgressMap] = useState(() => {
         try {
@@ -365,6 +380,7 @@ const { useState, useEffect, useRef, useMemo } = React;
           console.error("Firebase init xatosi:", e);
         }
       }, [cloudReady]);
+
       // Real-vaqtda namoz vaqtini tekshirib eslatma berish
       useEffect(() => {
         const checkCurrentPrayerTime = () => {
@@ -388,8 +404,7 @@ const { useState, useEffect, useRef, useMemo } = React;
         return () => clearInterval(interval);
       }, [prayerTimes]);
 
-      // Push token olish va bazaga yozish funksiyasi
-            const disconnectTelegram = async () => {
+      const disconnectTelegram = async () => {
         if (!window.confirm("Telegram botni ushbu hisobdan uzmoqchimisiz?")) return;
         try {
           if (user) {
@@ -443,7 +458,6 @@ const { useState, useEffect, useRef, useMemo } = React;
               setFcmTokenStatus("Faol ●");
               localStorage.setItem('intizom_fcm_token', token);
               
-              // Firestore bazasiga tokenni zudlik bilan saqlash
               const currentUser = firebase.auth().currentUser;
               if (currentUser) {
                 await userRef(currentUser.uid).set({ 
@@ -835,7 +849,6 @@ const { useState, useEffect, useRef, useMemo } = React;
           try {
             if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
             
-            // 1. Avval barcha foydalanuvchilar orasidan ushbu Telegram ID ga bog'langan hujjatni qidiramiz
             const usersSnap = await firebase.firestore().collection('intizom_users').get();
             const matchedDoc = usersSnap.docs.find(d => {
               const data = d.data();
@@ -845,10 +858,8 @@ const { useState, useEffect, useRef, useMemo } = React;
             const docId = matchedDoc ? matchedDoc.id : ("tg_" + chatIdStr);
 
             if (matchedDoc) {
-              console.log("✅ Telegram hisob topildi va ma'lumotlar yuklandi:", matchedDoc.id);
               applyData(matchedDoc.data());
             } else {
-              // Hali hujjat bo'lmasa, yangi yaratish
               const userDoc = await firebase.firestore().collection('intizom_users').doc(docId).get();
               if (userDoc.exists) {
                 applyData(userDoc.data());
@@ -862,13 +873,12 @@ const { useState, useEffect, useRef, useMemo } = React;
               }
             }
 
-            // Foydalanuvchi ma'lumotlarini o'rnatish (ISM ko'rinadigan qilib)
             const fullName = (tgUser.first_name || "") + (tgUser.last_name ? " " + tgUser.last_name : "");
             const userName = fullName.trim() || (tgUser.username ? `@${tgUser.username}` : "Foydalanuvchi");
 
             setUser({
               uid: docId,
-              displayName: userName, // Asosiy ism!
+              displayName: userName,
               username: tgUser.username ? `@${tgUser.username}` : "",
               email: tgUser.username ? `@${tgUser.username}` : `ID: ${chatIdStr}`,
               photoURL: tgUser.photo_url || null,
@@ -880,7 +890,6 @@ const { useState, useEffect, useRef, useMemo } = React;
             setSyncError("");
           } catch (err) {
             console.warn("Telegram avto-kirish:", err);
-            // Xatolik bo'lsa ham lokal profilda foydalanuvchi niki chiqadi
             const fallbackName = ((tgUser.first_name || "") + (tgUser.last_name ? " " + tgUser.last_name : "")).trim() || (tgUser.username ? `@${tgUser.username}` : "Foydalanuvchi");
             setUser({
               uid: "tg_" + chatIdStr,
@@ -1131,7 +1140,6 @@ const { useState, useEffect, useRef, useMemo } = React;
       };
 
       const signIn = async () => {
-        // Telegram Mini App ichida: hisobni avtomatik ochish
         if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe?.user) {
           const tgUser = window.Telegram.WebApp.initDataUnsafe.user;
           const chatIdStr = String(tgUser.id);
@@ -1952,7 +1960,7 @@ const { useState, useEffect, useRef, useMemo } = React;
                         <i className="fa-solid fa-bolt text-xs"></i><span>Tez O‘qish</span>
                       </button>
                       <button onClick={() => { setActiveTab('ai_exam'); setQuizIndex(0); setSelectedAnswers({}); setQuizFinished(false); }} className={`py-3 rounded-xl text-xs font-black uppercase tracking-wider border ${t.border} ${t.subtleBg} ${t.textMain} hover:opacity-80 flex items-center justify-center gap-2`}>
-                        <i className={`fa-solid ${showFocus ? 'fa-brain' : 'fa-brain'} ${t.accentText} text-xs`}></i><span>Test / Viktorina</span>
+                        <i className={`fa-solid fa-brain ${t.accentText} text-xs`}></i><span>Test / Viktorina</span>
                       </button>
                     </div>
                   </div>
@@ -1979,7 +1987,7 @@ const { useState, useEffect, useRef, useMemo } = React;
                       <button onClick={() => setActiveTab('ai_exam')} className={`px-5 py-2.5 rounded-xl text-xs font-bold ${t.accent}`}>Testni Boshlash</button>
                     </div>
                   ) : (
-                    <span style={{ fontSize: `${fontSize}px` }} className={`font-black text-center ${t.textMain} tracking-wide select-none leading-tight transition-all duration-75 px-4`}>
+                    <span style={{ fontSize: `${fontSize}px` }} className={`${readerFont} font-black text-center ${t.textMain} tracking-wide select-none leading-tight transition-all duration-75 px-4`}>
                       {(() => {
                         const chunk = wordsList.slice(wordIndex, wordIndex + chunkSize);
                         if (chunk.length === 0) return "Tayyor";
@@ -2035,6 +2043,22 @@ const { useState, useEffect, useRef, useMemo } = React;
                     </div>
                   </div>
 
+                  {/* Shrift turi (Font tanlash) */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                    <span className={`text-xs ${t.textSub} font-bold mr-1 whitespace-nowrap`}>Shrift:</span>
+                    <div className="flex items-center gap-1.5 flex-nowrap">
+                      {READER_FONTS.map(f => (
+                        <button
+                          key={f.id}
+                          onClick={() => changeReaderFont(f.id)}
+                          className={`${f.id} px-3 py-1.5 rounded-xl text-[11px] font-bold border transition whitespace-nowrap ${readerFont === f.id ? t.accent : `${t.border} ${t.subtleBg} ${t.textMain}`}`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="flex items-center justify-between px-1">
                     <span className={`text-xs ${t.textSub} font-medium`}>Shrift o‘lchami:</span>
                     <div className="flex items-center gap-2">
@@ -2054,7 +2078,7 @@ const { useState, useEffect, useRef, useMemo } = React;
                     <span>{isReadingRunning ? 'To‘xtatish' : 'Boshlash'}</span>
                   </button>
                   <button onClick={() => setWordIndex(p => Math.min(wordsList.length - 1, p + (chunkSize * 10)))} className={`flex-1 py-3 rounded-xl border ${t.border} ${t.subtleBg} text-xs font-bold ${t.textMain} flex items-center justify-center gap-1.5 active:scale-95 transition`}>
-                    +10 <i className="fa-forward-step"></i>
+                    +10 <i className="fa-solid fa-forward-step"></i>
                   </button>
                 </div>
 
@@ -2065,7 +2089,7 @@ const { useState, useEffect, useRef, useMemo } = React;
                   </div>
                   <div className="flex gap-1.5 flex-wrap">
                     {[200, 300, 400, 600].map(w => (
-                      <button key={w} onClick={() => setSpeedWPM(w)} className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${speedWPM === w ? t.accent : `${t.border} ${t.subtleBg}${t.textMain}`}`}>{w}</button>
+                      <button key={w} onClick={() => setSpeedWPM(w)} className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${speedWPM === w ? t.accent : `${t.border} ${t.subtleBg} ${t.textMain}`}`}>{w}</button>
                     ))}
                   </div>
                   <input type="range" min="100" max="900" step="50" value={speedWPM} onChange={(e) => setSpeedWPM(Number(e.target.value))} className={`w-full h-2 ${t.sliderBg} rounded-lg appearance-none cursor-pointer ${t.rangeAccent}`} />
@@ -2097,7 +2121,7 @@ const { useState, useEffect, useRef, useMemo } = React;
                     <div className="flex justify-between items-center gap-1.5 overflow-x-auto pb-1">
                       {currentQList.map((_, idx) => (
                         <button key={idx} onClick={() => setQuizIndex(idx)}
-                          className={`w-7 h-7 flex-shrink-0 rounded-lg text-xs font-bold transition flex items-center justify-center ${quizIndex === idx ? 'border-2 border-red-500 text-red-500 bg-red-500/10' : selectedAnswers[idx] !== undefined ? `${t.subtleBg}${t.textMain}` : `${t.subtleBg}${t.textSub}`}`}>{idx + 1}</button>
+                          className={`w-7 h-7 flex-shrink-0 rounded-lg text-xs font-bold transition flex items-center justify-center ${quizIndex === idx ? 'border-2 border-red-500 text-red-500 bg-red-500/10' : selectedAnswers[idx] !== undefined ? `${t.subtleBg} ${t.textMain}` : `${t.subtleBg} ${t.textSub}`}`}>{idx + 1}</button>
                       ))}
                     </div>
                     <p className={`text-sm font-semibold leading-relaxed whitespace-pre-line ${t.textMain}`}>{currentQList[quizIndex]?.question}</p>
@@ -2106,7 +2130,7 @@ const { useState, useEffect, useRef, useMemo } = React;
                         const isSelected = selectedAnswers[quizIndex] === opt;
                         return (
                           <button key={oIdx} onClick={() => setSelectedAnswers(prev => ({ ...prev, [quizIndex]: opt }))}
-                            className={`w-full text-left p-3.5 rounded-xl text-xs leading-relaxed font-medium transition flex items-center gap-3 border ${t.textMain} ${isSelected ? 'border-amber-400 bg-amber-400/15' : `${t.border}${t.subtleBg} hover:border-zinc-500`}`}>
+                            className={`w-full text-left p-3.5 rounded-xl text-xs leading-relaxed font-medium transition flex items-center gap-3 border ${t.textMain} ${isSelected ? 'border-amber-400 bg-amber-400/15' : `${t.border} ${t.subtleBg} hover:border-zinc-500`}`}>
                             <div className={`w-4 h-4 rounded-full border flex-shrink-0 flex items-center justify-center ${isSelected ? 'border-amber-400 bg-amber-400' : 'border-zinc-500'}`}>
                               {isSelected && <div className="w-1.5 h-1.5 bg-zinc-950 rounded-full"></div>}
                             </div>
